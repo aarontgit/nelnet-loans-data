@@ -1,12 +1,22 @@
 SET @@location = 'us-central1';
 
 -- 1) CURRENT: the latest known version of every loan. What most users should query.
+-- original_loan_amnt comes from each loan's FIRST version in history, so users always have the
+-- amount as first delivered, even if a later file changes loan_amnt (see the Jan 2019 file).
 CREATE OR REPLACE VIEW `gcp-cert-practice5568.loans_published.loan_current`
-OPTIONS (description = 'Latest known version of every loan (one row per loan). valid_from = report date this version was first seen.')
+OPTIONS (description = 'Latest known version of every loan (one row per loan). valid_from = report date this version was first seen. original_loan_amnt = loan_amnt in the first file the loan appeared in; loan_amnt changed for ~206k loans in the Jan 2019 file (unexplained, flagged in loans_audit.dq_findings).')
 AS
-SELECT * EXCEPT (valid_to, is_current)
-FROM `gcp-cert-practice5568.loans_published.loan_history`
-WHERE is_current;
+SELECT
+  cur.* EXCEPT (valid_to, is_current),
+  first_version.loan_amnt AS original_loan_amnt
+FROM `gcp-cert-practice5568.loans_published.loan_history` AS cur
+JOIN (
+  SELECT loan_id, loan_amnt
+  FROM `gcp-cert-practice5568.loans_published.loan_history`
+  WHERE TRUE
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY loan_id ORDER BY valid_from) = 1
+) AS first_version USING (loan_id)
+WHERE cur.is_current;
 
 -- 2) POINT IN TIME: the loan book exactly as it looked on any date.
 --    Usage: SELECT * FROM `gcp-cert-practice5568.loans_published.loan_as_of`(DATE '2018-12-31')
