@@ -1,30 +1,31 @@
 SET @@location = 'us-central1';
 
--- Loads one loan report file from GCS into loans_raw.loan_report.
--- Usage: CALL `gcp-cert-practice5568.loans_raw.load_raw_file`('<bucket>', 'loan_report_20181231.csv');
--- Idempotent: re-loading a file replaces only that file's partition.
 CREATE OR REPLACE PROCEDURE `gcp-cert-practice5568.loans_raw.load_raw_file`(bucket STRING, source_file STRING)
 BEGIN
   DECLARE report_date DATE DEFAULT SAFE.PARSE_DATE('%Y%m%d', REGEXP_EXTRACT(source_file, r'^loan_report_(\d{8})\.csv$'));
+  DECLARE column_list STRING;
   DECLARE landing_rows, loaded_rows INT64;
 
   ASSERT report_date IS NOT NULL AS 'File name must look like loan_report_YYYYMMDD.csv';
 
-  -- 1) Fresh landing table with the same columns as raw (raw DDL is the single source of truth)
-  CREATE OR REPLACE TABLE `gcp-cert-practice5568.loans_raw.loan_report_landing` AS
-  SELECT * EXCEPT (_source_file, _report_date, _loaded_at)
-  FROM `gcp-cert-practice5568.loans_raw.loan_report`
-  LIMIT 0;
+  -- 1) Build the landing schema from the raw table's own columns (raw DDL = single source of truth).
+  --    Lineage columns start with "_" and are added by the pipeline, so they are excluded.
+  SET column_list = (
+    SELECT STRING_AGG(FORMAT('`%s` STRING', column_name), ', ' ORDER BY ordinal_position)
+    FROM `gcp-cert-practice5568.loans_raw.INFORMATION_SCHEMA.COLUMNS`
+    WHERE table_name = 'loan_report' AND NOT STARTS_WITH(column_name, '_')
+  );
 
-  -- 2) Load the CSV as-is (all STRING, columns matched by position)
+  -- 2) Load the CSV as-is into a fresh landing table. Explicit schema = header names are ignored,
+  --    columns map by position, nothing is type-guessed.
   EXECUTE IMMEDIATE FORMAT("""
-    LOAD DATA INTO `gcp-cert-practice5568.loans_raw.loan_report_landing`
+    LOAD DATA OVERWRITE `gcp-cert-practice5568.loans_raw.loan_report_landing` (%s)
     FROM FILES (
       format = 'CSV',
       uris = ['gs://%s/landing/%s'],
       skip_leading_rows = 1,
       allow_quoted_newlines = TRUE
-    )""", bucket, source_file);
+    )""", column_list, bucket, source_file);
 
   -- 3) Gate checks before touching raw
   SET landing_rows = (SELECT COUNT(*) FROM `gcp-cert-practice5568.loans_raw.loan_report_landing`);
