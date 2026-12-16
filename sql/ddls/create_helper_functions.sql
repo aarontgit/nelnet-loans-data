@@ -24,3 +24,13 @@ CREATE OR REPLACE FUNCTION `gcp-cert-practice5568.loans_stg.to_bool`(x STRING) R
 OPTIONS (description = 'true/false (also y/n) -> BOOL')
 AS (CASE LOWER(NULLIF(TRIM(x), '')) WHEN 'true' THEN TRUE WHEN 'y' THEN TRUE
                                    WHEN 'false' THEN FALSE WHEN 'n' THEN FALSE END);
+
+CREATE OR REPLACE FUNCTION `gcp-cert-practice5568.loans_stg.to_date_flex`(x STRING) RETURNS DATE
+OPTIONS (description = 'Accepts Mon-YYYY (Dec 2018 file, month precision -> 1st of month) and YYYY-MM-DD[ HH:MM:SS] (Jan 2019 file, day precision)')
+AS (
+  COALESCE(
+    SAFE.PARSE_DATE('%b-%Y', NULLIF(TRIM(x), '')),
+    DATE(SAFE.PARSE_TIMESTAMP('%Y-%m-%d %H:%M:%S', NULLIF(TRIM(x), ''))),
+    SAFE.PARSE_DATE('%Y-%m-%d', NULLIF(TRIM(x), ''))
+  )
+);
