@@ -1,4 +1,4 @@
--- Creates the four datasets. Idempotent: safe to re-run.
+-- Creates the four datasets
 SET @@location = 'us-central1';
 
 CREATE SCHEMA IF NOT EXISTS `gcp-cert-practice5568.loans_raw`
