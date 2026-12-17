@@ -40,7 +40,7 @@ BEGIN
       loans_stg.to_text(r.`desc`)                      AS loan_description,
       loans_stg.to_text(r.purpose)                     AS purpose,
       loans_stg.to_text(r.title)                       AS title,
-      loans_stg.to_text(r.zip_code)                    AS zip_code,
+      loans_stg.mask_zip(r.zip_code)                    AS zip_code,
       loans_stg.to_text(r.addr_state)                  AS addr_state,
       loans_stg.to_num(r.dti)                          AS dti,
       loans_stg.to_int(r.delinq_2yrs)                  AS delinq_2yrs,
