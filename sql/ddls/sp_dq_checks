@@ -41,12 +41,12 @@ BEGIN
                        'installment', 'grade', 'sub_grade', 'issue_d')
 
   UNION ALL
-  -- R3: a final status (Fully Paid / Charged Off) changed to something else
-  SELECT p_report_date, v_source_file, 'final_status_changed', 'WARN',
-         loan_id, field_name, old_value, new_value, CURRENT_TIMESTAMP()
-  FROM `gcp-cert-practice5568.loans_published.loan_change_log`
-  WHERE change_report_date = p_report_date AND field_name = 'loan_status'
-    AND old_value IN ('Fully Paid', 'Charged Off')
+  -- R3: a closed loan's status changed (reopened). Enforced by QUARANTINE in build_staging,
+  --     so these rows are not in history; findings come from the quarantine table.
+  SELECT p_report_date, v_source_file, 'final_status_changed', 'QUARANTINE',
+         loan_id, 'loan_status', prior_status, incoming_status, CURRENT_TIMESTAMP()
+  FROM `gcp-cert-practice5568.loans_audit.quarantined_rows`
+  WHERE report_date = p_report_date AND reason = 'closed_loan_status_reopened'
 
   UNION ALL
   -- R4: status not in the known Lending Club list
@@ -66,14 +66,12 @@ BEGIN
   WHERE last_pymnt_d > p_report_date
 
   UNION ALL
-  -- R6: a closed loan (Fully Paid / Charged Off) still shows a scheduled next payment.
-  --     Closed loans have no next payment (true for 100% of closed loans in the Dec 2018 file),
-  --     so this means the payment fields contradict the status.
-  SELECT p_report_date, v_source_file, 'closed_loan_activity', 'WARN',
-         loan_id, 'loan_status / next_pymnt_d', loan_status, CAST(next_pymnt_d AS STRING), CURRENT_TIMESTAMP()
-  FROM `gcp-cert-practice5568.loans_stg.loan_report`
-  WHERE loan_status IN ('Fully Paid', 'Charged Off')
-    AND next_pymnt_d IS NOT NULL
+  -- R6: a closed loan (Fully Paid / Charged Off) received a scheduled next payment. Enforced by
+  --     QUARANTINE in build_staging; findings come from the quarantine table.
+  SELECT p_report_date, v_source_file, 'closed_loan_activity', 'QUARANTINE',
+         loan_id, 'loan_status / next_pymnt_d', prior_status, CAST(incoming_next_pymnt_d AS STRING), CURRENT_TIMESTAMP()
+  FROM `gcp-cert-practice5568.loans_audit.quarantined_rows`
+  WHERE report_date = p_report_date AND reason = 'closed_loan_next_payment'
 
   UNION ALL
   -- R7: ZIP code delivered unmasked (full 5 digits). The contract/dictionary specifies the first 3 digits
