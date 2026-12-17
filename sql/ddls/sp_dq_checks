@@ -76,7 +76,17 @@ BEGIN
     AND next_pymnt_d IS NOT NULL
 
   UNION ALL
-  -- R7: borrower location changed. Plausible (people move), so INFO, but watch the volume.
+  -- R7: ZIP code delivered unmasked (full 5 digits). The contract/dictionary specifies the first 3 digits
+  --     only. Staging masks it back to 3 digits, so this reads RAW to detect it. The full value is
+  --     deliberately NOT copied here: the finding must not re-expose the data it reports.
+  SELECT p_report_date, v_source_file, 'unmasked_zip_code', 'WARN',
+         loans_stg.to_int(r.id), 'zip_code', NULL, 'full ZIP received (redacted)', CURRENT_TIMESTAMP()
+  FROM `gcp-cert-practice5568.loans_raw.loan_report` AS r
+  WHERE r._report_date = p_report_date
+    AND REGEXP_CONTAINS(TRIM(r.zip_code), r'^\d{5}(-\d{4})?$')
+
+  UNION ALL
+  -- R8: borrower location changed. Plausible (people move), so INFO, but watch the volume.
   SELECT p_report_date, v_source_file, 'borrower_location_changed', 'INFO',
          loan_id, field_name, old_value, new_value, CURRENT_TIMESTAMP()
   FROM `gcp-cert-practice5568.loans_published.loan_change_log`
