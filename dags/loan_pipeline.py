@@ -4,7 +4,7 @@ Two modes, one DAG:
   * source_file blank (default): process every pending file, oldest first. Each run takes the oldest
     file in gs://loans_bucket/landing/ not yet applied to history, then triggers the next run if more
     are pending. max_active_runs=1 guarantees files are applied strictly one at a time, in date order.
-  * source_file set: process just that file.
+  * source_file set: process only that file.
 
 All loading and transformation runs in BigQuery stored procedures; this DAG only orchestrates.
 Files are moved from landing/ to processed/ only after every step succeeds, so landing/ is always the
