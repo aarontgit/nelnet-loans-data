@@ -66,7 +66,17 @@ BEGIN
   WHERE last_pymnt_d > p_report_date
 
   UNION ALL
-  -- R6: borrower location changed. Plausible (people move), so INFO, but watch the volume.
+  -- R6: a closed loan (Fully Paid / Charged Off) still shows a scheduled next payment.
+  --     Closed loans have no next payment (true for 100% of closed loans in the Dec 2018 file),
+  --     so this means the payment fields contradict the status.
+  SELECT p_report_date, v_source_file, 'closed_loan_activity', 'WARN',
+         loan_id, 'loan_status / next_pymnt_d', loan_status, CAST(next_pymnt_d AS STRING), CURRENT_TIMESTAMP()
+  FROM `gcp-cert-practice5568.loans_stg.loan_report`
+  WHERE loan_status IN ('Fully Paid', 'Charged Off')
+    AND next_pymnt_d IS NOT NULL
+
+  UNION ALL
+  -- R7: borrower location changed. Plausible (people move), so INFO, but watch the volume.
   SELECT p_report_date, v_source_file, 'borrower_location_changed', 'INFO',
          loan_id, field_name, old_value, new_value, CURRENT_TIMESTAMP()
   FROM `gcp-cert-practice5568.loans_published.loan_change_log`
