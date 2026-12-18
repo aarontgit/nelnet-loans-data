@@ -1,8 +1,8 @@
 SET @@location = 'us-central1';
 
--- run_dq_rules for one report month after being applied to history
--- every problem found is written to loans_audit.dq_findings
--- (one row per loan per rule) and summarised in loans_audit.load_log.
+-- run_dq_rules being applied to history
+-- write to loans_audit.dq_findings
+-- summarised in loans_audit.load_log.
 -- CALL `gcp-cert-practice5568.loans_audit.run_dq_rules`(DATE '2019-01-31');
 
 CREATE OR REPLACE PROCEDURE `gcp-cert-practice5568.loans_audit.run_dq_rules`(p_report_date DATE)
@@ -12,7 +12,6 @@ BEGIN
   DECLARE v_summary STRING;
 
   -- Don't run the rules until this month has been applied to history and is still in staging.
-  -- Several rules read the change log and staging, so running early would quietly report nothing.
 
   IF NOT EXISTS (
     SELECT 1
@@ -36,7 +35,7 @@ BEGIN
   END IF;
 
 
-  -- Re-running a month replaces its findings rather than adding duplicates.
+  -- Re-running a month replaces its findings.
   DELETE FROM `gcp-cert-practice5568.loans_audit.dq_findings`
   WHERE report_date = p_report_date;
 
@@ -45,8 +44,6 @@ BEGIN
     (report_date, source_file, rule_id, severity, loan_id, field_name, old_value, new_value, found_at)
 
   -- Loan amount changed.
-  -- The data dictionary allows this when the credit department reduces a loan,
-  -- so it's a warning to confirm with the data owner, not an error.
   SELECT
     p_report_date, v_source_file, 'loan_amnt_changed', 'WARN',
     loan_id, field_name, old_value, new_value, CURRENT_TIMESTAMP()
@@ -68,7 +65,6 @@ BEGIN
   UNION ALL
 
   -- A closed loan (Fully Paid or Charged Off) came back with a different status.
-  -- build_staging already held these rows back, so they're read from the quarantine table.
   SELECT
     p_report_date, v_source_file, 'final_status_changed', 'QUARANTINE',
     loan_id, 'loan_status', prior_status, incoming_status, CURRENT_TIMESTAMP()
@@ -88,7 +84,7 @@ BEGIN
 
   UNION ALL
 
-  -- Status we don't recognise (for example 'Other' in the January 2019 file).
+  -- Status we don't recognise (for example 'Other').
   SELECT
     p_report_date, v_source_file, 'unknown_loan_status', 'WARN',
     loan_id, 'loan_status', NULL, loan_status, CURRENT_TIMESTAMP()
@@ -110,7 +106,6 @@ BEGIN
   UNION ALL
 
   -- ZIP code arrived with all 5 digits instead of the first 3.
-  -- Staging masks it, so we check raw. The full ZIP is deliberately not copied into the finding.
   SELECT
     p_report_date, v_source_file, 'unmasked_zip_code', 'WARN',
     loans_stg.to_int(r.id), 'zip_code', NULL, 'full ZIP received (redacted)', CURRENT_TIMESTAMP()
@@ -120,8 +115,7 @@ BEGIN
 
   UNION ALL
 
-  -- Borrower's ZIP or state changed. People do move, so this is informational,
-  -- but a large number in one month is worth a look.
+  -- Borrower's ZIP or state changed
   SELECT
     p_report_date, v_source_file, 'borrower_location_changed', 'INFO',
     loan_id, field_name, old_value, new_value, CURRENT_TIMESTAMP()
@@ -131,7 +125,6 @@ BEGIN
 
 
   -- Write one summary line to the load log, e.g. "loan_amnt_changed=128031; unmasked_zip_code=54929".
-  -- WARN here is informational: the pipeline carries on either way.
   SET (v_total, v_summary) = (
     SELECT AS STRUCT
       IFNULL(SUM(findings), 0),
@@ -157,7 +150,7 @@ BEGIN
   );
 
 
-  -- Show what was found when the procedure is called by hand.
+  -- Show what was found when the procedure is called
   SELECT
     rule_id,
     severity,
