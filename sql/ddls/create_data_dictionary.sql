@@ -1,9 +1,8 @@
 SET @@location = 'us-central1';
 
--- Data dictionary: the Lending Club definition of each published loan column,
--- tied to its column name in loans_published.loan_history.
+-- Data dictionary: definition of each loan column,
 CREATE OR REPLACE TABLE `gcp-cert-practice5568.loans_published.data_dictionary`
-OPTIONS (description = 'Lending Club data dictionary definitions, mapped to the published column names.')
+OPTIONS (description = 'Data dictionary definitions')
 AS
 SELECT * FROM UNNEST([
   STRUCT('loan_id' AS column_name, 'id' AS dictionary_field, 'A unique LC assigned ID for the loan listing.' AS definition),
@@ -63,7 +62,6 @@ SELECT * FROM UNNEST([
   ('settlement_term', 'settlement_term', 'The number of months that the borrower will be on the settlement plan')
 ]);
 
--- The same definitions as column descriptions, shown in the BigQuery Schema tab and BI tools.
 ALTER TABLE `gcp-cert-practice5568.loans_published.loan_history`
   ALTER COLUMN `loan_id` SET OPTIONS (description = 'A unique LC assigned ID for the loan listing.'),
   ALTER COLUMN `loan_amnt` SET OPTIONS (description = 'The listed amount of the loan applied for by the borrower. If at some point in time, the credit department reduces the loan amount, then it will be reflected in this value.'),
