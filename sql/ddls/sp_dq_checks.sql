@@ -1,7 +1,6 @@
 SET @@location = 'us-central1';
 
--- Business-rule checks on one applied report date. Findings are WARNINGS: the data is already
--- loaded as delivered; this step makes questionable changes visible down to the loan.
+-- Business-rule checks on one applied report date. Findings are WARNINGS: this step makes questionable changes visible down to the loan.
 -- Usage: CALL `gcp-cert-practice5568.loans_audit.run_dq_rules`(DATE '2019-01-31');
 CREATE OR REPLACE PROCEDURE `gcp-cert-practice5568.loans_audit.run_dq_rules`(p_report_date DATE)
 BEGIN
