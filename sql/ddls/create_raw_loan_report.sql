@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS `gcp-cert-practice5568.loans_raw.loan_report` (
   settlement_amount STRING, settlement_percentage STRING, settlement_term STRING,
   report_month STRING,
 
-  -- lineage, added by the pipeline
+  -- audit columns
   _source_file STRING    NOT NULL OPTIONS (description = 'File name the row came from'),
   _report_date DATE      NOT NULL OPTIONS (description = 'Report date parsed from the file name (YYYYMMDD)'),
   _loaded_at   TIMESTAMP NOT NULL OPTIONS (description = 'When the row was loaded')
