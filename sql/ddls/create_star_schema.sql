@@ -1,12 +1,10 @@
 SET @@location = 'us-central1';
 
--- Kimball star schema for analytics, built as VIEWS on top of loans_published.loan_history.
--- History stays the system of record (audit, change tracking, DQ); the star is an additive
--- analytics layer: nothing is reloaded and nothing existing changes.
---
+-- Star schema for analytics, built as VIEWS on top of loans_published.loan_history.
+-- History stays the system of record (audit, change tracking, DQ)
 --   fct_loan_monthly_snapshot  (grain: one row per loan per report month)
 --      ├── dim_loan    (SCD Type 2: one row per loan version -> loan terms + borrower at application)
---      ├── dim_status  (loan_status with business groupings defined once)
+--      ├── dim_status  (loan_status with business groupings)
 --      └── dim_date    (report months)
 --
 -- No borrower ID exists in the files (member_id is empty), so borrower attributes live on dim_loan.
@@ -15,8 +13,7 @@ CREATE SCHEMA IF NOT EXISTS `gcp-cert-practice5568.loans_mart`
   OPTIONS (location = 'us-central1', description = 'Star schema views for analytics, built on loans_published.loan_history');
 
 
--- dim_loan: SCD Type 2. Surrogate key per loan VERSION, so a fact row points at the
--- version that was true in that report month.
+-- dim_loan: SCD Type 2. Surrogate key per loan VERSION, so a fact row points at the version that was true in that report month.
 CREATE OR REPLACE VIEW `gcp-cert-practice5568.loans_mart.dim_loan`
 OPTIONS (description = 'Loan dimension, SCD Type 2: one row per loan version. loan_version_key = surrogate key.')
 AS
@@ -79,8 +76,7 @@ FROM (
 
 
 -- fct_loan_monthly_snapshot: periodic snapshot fact. Grain = one row per loan per report month,
--- using the loan version that was valid on that report date (so every loan appears every month,
--- whether or not that month's file mentioned it).
+-- using the loan version that was valid on that report date (so every loan appears every month, whether or not that month's file mentioned it).
 CREATE OR REPLACE VIEW `gcp-cert-practice5568.loans_mart.fct_loan_monthly_snapshot`
 OPTIONS (description = 'Periodic snapshot fact: one row per loan per report month. Joins to dim_loan (loan_version_key), dim_status (status_key), dim_date (report_date).')
 AS
