@@ -1,6 +1,6 @@
 SET @@location = 'us-central1';
 
--- Loan-level data-quality findings: business-rule warnings that do NOT block the load.
+-- Data-quality findings: business-rule warnings
 -- Re-running a report date replaces its findings.
 CREATE TABLE IF NOT EXISTS `gcp-cert-practice5568.loans_audit.dq_findings` (
   report_date  DATE      NOT NULL OPTIONS (description = 'Report date of the file that triggered the finding'),
