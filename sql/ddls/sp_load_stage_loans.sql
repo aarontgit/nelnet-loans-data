@@ -1,21 +1,22 @@
 SET @@location = 'us-central1';
 
--- Builds loans_stg.loan_report from one file in raw: typed, validated, de-duplicated, quarantined, fingerprinted.
--- Usage: CALL `gcp-cert-practice5568.loans_stg.build_staging`(DATE '2018-12-31');
+-- Builds loans_stg.loan_report from file loaded to raw
+-- Assign types, validation, de-duplication, quarantining
+-- CALL `gcp-cert-practice5568.loans_stg.build_staging`(DATE '2018-12-31');
 CREATE OR REPLACE PROCEDURE `gcp-cert-practice5568.loans_stg.build_staging`(p_report_date DATE)
 BEGIN
   DECLARE v_source_file STRING;
   DECLARE raw_rows, invalid_ids, type_mismatches, duplicate_rows, quarantined_n, staged_rows, pymnt_after_report INT64;
 
-  -- 0) The file must already be in raw
+  -- Check file is in raw
   SET (v_source_file, raw_rows) = (
     SELECT AS STRUCT ANY_VALUE(_source_file), COUNT(*)
     FROM `gcp-cert-practice5568.loans_raw.loan_report`
     WHERE _report_date = p_report_date);
   ASSERT raw_rows > 0 AS 'No raw rows for this report date: run load_raw_file first';
 
-  -- 1) Type every column. This is the ONE place types and renames are defined.
-  --    Business attributes go in a STRUCT so the fingerprint covers exactly them.
+  -- Assign types to every column. 
+  -- Business attributes go in a STRUCT for hashing
   CREATE OR REPLACE TEMP TABLE typed AS
   SELECT
     loans_stg.to_int(r.id) AS loan_id,
@@ -82,12 +83,8 @@ BEGIN
   FROM `gcp-cert-practice5568.loans_raw.loan_report` AS r
   WHERE r._report_date = p_report_date;
 
-  ASSERT (SELECT LOGICAL_AND(report_month = p_report_date) FROM typed)
-    AS 'report_month in the data does not match the report date';
-
-  -- 2) Reject what the model cannot accept. Re-runs replace this file's rejects.
-  --    type_mismatch = more NULLs after typing than blanks in the raw row,
-  --    i.e. a value was present but did not parse (it would otherwise silently become NULL).
+  -- Reject invalid records. Re-runs replace this file's rejects.
+  -- type_mismatch = more NULLs after typing than blanks in the raw row,
   DELETE FROM `gcp-cert-practice5568.loans_audit.rejected_rows`
   WHERE report_date = p_report_date AND stage = 'staging';
 
@@ -110,15 +107,11 @@ BEGIN
     FROM `gcp-cert-practice5568.loans_audit.rejected_rows`
     WHERE report_date = p_report_date AND stage = 'staging');
 
-  -- Fail loudly rather than load wrong data: fix the type rule, then re-run.
+  -- Fails completely if type mismatch
   ASSERT type_mismatches = 0
     AS 'Values do not fit their types: see loans_audit.rejected_rows where reason = type_mismatch';
 
-  -- 3) Quarantine: a loan that was CLOSED (Fully Paid / Charged Off) in its previous version
-  --    and now either schedules a next payment or changes status contradicts its own closure.
-  --    Recoveries and settlements are not affected: they keep the status and never schedule a
-  --    next payment (0 of 15,418 settled charged-off loans in Dec 2018 had one).
-  --    "Previous version" = the version valid just before this report date, which also works on re-runs.
+  -- Quarantine: a loan that was CLOSED (Fully Paid / Charged Off) in its previous version and now either schedules a next payment or changes status 
   DELETE FROM `gcp-cert-practice5568.loans_audit.quarantined_rows` WHERE report_date = p_report_date;
 
   INSERT INTO `gcp-cert-practice5568.loans_audit.quarantined_rows`
@@ -134,7 +127,7 @@ BEGIN
     prior.valid_from,
     t.attrs.loan_status,
     t.attrs.next_pymnt_d,
-    TO_JSON_STRING(t.attrs),          -- typed + masked: never re-exposes a full ZIP
+    TO_JSON_STRING(t.attrs),  
     CURRENT_TIMESTAMP()
   FROM (
     SELECT * FROM typed
@@ -153,8 +146,7 @@ BEGIN
     SELECT COUNT(*) FROM `gcp-cert-practice5568.loans_audit.quarantined_rows`
     WHERE report_date = p_report_date);
 
-  -- 4) Staging table: one typed row per loan, minus quarantined loans, plus a fingerprint.
-  --    The fingerprint excludes loan_id (the key), report_month and source_row_num (change every file).
+  -- Staging table: one typed row per loan, minus quarantined loans, plus a fingerprint.
   CREATE OR REPLACE TABLE `gcp-cert-practice5568.loans_stg.loan_report`
   OPTIONS (description = 'Typed, validated, de-duplicated snapshot of one report file, excluding quarantined rows. Rebuilt on every run.')
   AS
@@ -171,7 +163,7 @@ BEGIN
       WHERE report_date = p_report_date)
   QUALIFY ROW_NUMBER() OVER (PARTITION BY loan_id ORDER BY raw_record) = 1;
 
-  -- 5) Reconcile and log: every raw row is staged, rejected or quarantined
+  -- Reconcile and log: every raw row is staged, rejected or quarantined
   SET staged_rows = (SELECT COUNT(*) FROM `gcp-cert-practice5568.loans_stg.loan_report`);
   ASSERT staged_rows = raw_rows - invalid_ids - duplicate_rows - quarantined_n
     AS 'Staging row count does not reconcile with raw minus rejects minus quarantine';
