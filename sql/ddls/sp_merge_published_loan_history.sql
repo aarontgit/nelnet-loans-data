@@ -1,8 +1,7 @@
 SET @@location = 'us-central1';
 
--- Applies the staged file to the SCD2 history in one transaction.
--- The initial load is just this procedure run against an empty table.
--- Usage: CALL `gcp-cert-practice5568.loans_published.apply_history`(DATE '2018-12-31');
+-- Applies the staged file to the SCD2 history
+-- CALL `gcp-cert-practice5568.loans_published.apply_history`(DATE '2018-12-31');
 CREATE OR REPLACE PROCEDURE `gcp-cert-practice5568.loans_published.apply_history`(p_report_date DATE)
 BEGIN
   DECLARE latest_applied DATE;
@@ -11,12 +10,12 @@ BEGIN
   DECLARE v_notes STRING DEFAULT '';
   DECLARE prior_current, rows_staged, new_loans, changed_loans, unchanged_loans INT64;
 
-  -- 0) Staging must hold exactly this report date
+  -- Check report date
   ASSERT (SELECT LOGICAL_AND(report_month = p_report_date) FROM `gcp-cert-practice5568.loans_stg.loan_report`)
     AS 'Staging does not hold this report date: run build_staging first';
   SET v_source_file = (SELECT ANY_VALUE(source_file) FROM `gcp-cert-practice5568.loans_stg.loan_report`);
 
-  -- 1) Ordering guard: files must be applied oldest to newest. Re-running the latest date is allowed.
+  -- files must be applied oldest to newest
   SET latest_applied = (
     SELECT MAX(report_date) FROM `gcp-cert-practice5568.loans_audit.load_log`
     WHERE stage = 'history' AND status = 'SUCCESS');
@@ -30,7 +29,7 @@ BEGIN
   BEGIN
     BEGIN TRANSACTION;
 
-    -- 2) Re-run safety: undo what an earlier run of THIS date did
+    -- Rerun an existing report
     IF is_rerun THEN
       DELETE FROM `gcp-cert-practice5568.loans_published.loan_history` WHERE valid_from = p_report_date;
       UPDATE `gcp-cert-practice5568.loans_published.loan_history`
@@ -38,7 +37,7 @@ BEGIN
       WHERE valid_to = p_report_date;
     END IF;
 
-    -- 3) Classify every staged loan against its current version
+    -- Classify every staged loan against its current version
     SET prior_current = (SELECT COUNT(*) FROM `gcp-cert-practice5568.loans_published.loan_history` WHERE is_current);
     SET (rows_staged, new_loans, changed_loans, unchanged_loans) = (
       SELECT AS STRUCT
@@ -50,14 +49,14 @@ BEGIN
       LEFT JOIN `gcp-cert-practice5568.loans_published.loan_history` AS h
         ON h.loan_id = s.loan_id AND h.is_current);
 
-    -- 4) Close the current version of loans whose attributes changed
+    -- Close the current version of loans whose attributes changed
     UPDATE `gcp-cert-practice5568.loans_published.loan_history` AS h
     SET valid_to = p_report_date, is_current = FALSE
     FROM `gcp-cert-practice5568.loans_stg.loan_report` AS s
     WHERE h.loan_id = s.loan_id AND h.is_current AND h.row_hash != s.row_hash;
 
-    -- 5) Open a new current version for changed loans (just closed) and brand-new loans.
-    --    Unchanged loans still have a matching current row, so they are skipped.
+    -- Open a new current version for changed loans and brand-new loans.
+    -- Unchanged loans are skipped.
     INSERT INTO `gcp-cert-practice5568.loans_published.loan_history`
     SELECT
       s.* EXCEPT (report_month, source_file, row_hash),
@@ -67,7 +66,7 @@ BEGIN
       ON h.loan_id = s.loan_id AND h.is_current
     WHERE h.loan_id IS NULL;
 
-    -- 6) Data-quality gates: any failure rolls back the whole file
+    -- Data quality checks
     ASSERT NOT EXISTS (
       SELECT loan_id FROM `gcp-cert-practice5568.loans_published.loan_history`
       WHERE is_current GROUP BY loan_id HAVING COUNT(*) > 1)
@@ -87,7 +86,7 @@ BEGIN
       SELECT 1 FROM `gcp-cert-practice5568.loans_published.loan_history` WHERE valid_to <= valid_from)
       AS 'DQ: a version has an empty or negative validity window';
 
-    -- 7) Log inside the transaction, so the log and the data always agree
+    -- Log inside the transaction, so the log and the data always agree
     INSERT INTO `gcp-cert-practice5568.loans_audit.load_log`
       (run_at, report_date, source_file, stage, status, rows_in, rows_out, rows_rejected,
        new_loans, changed_loans, unchanged_loans, notes)
