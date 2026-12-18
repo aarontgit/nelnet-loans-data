@@ -9,7 +9,7 @@ OPTIONS (description = 'Text -> NUMERIC (exact decimal, right for money and rate
 AS (SAFE_CAST(NULLIF(TRIM(x), '') AS NUMERIC));
 
 CREATE OR REPLACE FUNCTION `gcp-cert-practice5568.loans_stg.to_int`(x STRING) RETURNS INT64
-OPTIONS (description = 'Whole numbers written as floats by pandas (720.0) -> 720; non-whole or invalid -> NULL')
+OPTIONS (description = 'Whole numbers written as floats 720.0 -> 720; non-whole or invalid -> NULL')
 AS (
   IF(SAFE_CAST(NULLIF(TRIM(x), '') AS NUMERIC) = TRUNC(SAFE_CAST(NULLIF(TRIM(x), '') AS NUMERIC)),
      SAFE_CAST(SAFE_CAST(NULLIF(TRIM(x), '') AS NUMERIC) AS INT64),
