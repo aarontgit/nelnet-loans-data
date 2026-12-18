@@ -1,12 +1,9 @@
 SET @@location = 'us-central1';
 
--- run_dq_rules
--- Checks one report month against our business rules after it has been applied to history.
--- Nothing here changes loan data: every problem found is written to loans_audit.dq_findings
+-- run_dq_rules for one report month after being applied to history
+-- every problem found is written to loans_audit.dq_findings
 -- (one row per loan per rule) and summarised in loans_audit.load_log.
---
--- Usage:
---   CALL `gcp-cert-practice5568.loans_audit.run_dq_rules`(DATE '2019-01-31');
+-- CALL `gcp-cert-practice5568.loans_audit.run_dq_rules`(DATE '2019-01-31');
 
 CREATE OR REPLACE PROCEDURE `gcp-cert-practice5568.loans_audit.run_dq_rules`(p_report_date DATE)
 BEGIN
@@ -28,9 +25,10 @@ BEGIN
   END IF;
 
   SET v_source_file = (
-    SELECT ANY_VALUE(source_file)
+    SELECT source_file
     FROM `gcp-cert-practice5568.loans_stg.loan_report`
     WHERE report_month = p_report_date
+    LIMIT 1
   );
 
   IF v_source_file IS NULL THEN
