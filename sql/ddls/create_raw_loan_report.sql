@@ -1,11 +1,11 @@
 -- Raw layer: every source file exactly as delivered.
--- All columns STRING (no type guessing, never fails on a bad value).
--- Append-only, one partition per file (report date). Idempotent: safe to re-run.
+-- All columns STRING
+-- Append-only, one partition per file (report date). Idempotent
 SET @@location = 'us-central1';
 
 CREATE TABLE IF NOT EXISTS `gcp-cert-practice5568.loans_raw.loan_report` (
   -- source columns, in file order
-  source_row_num STRING OPTIONS (description = 'Unnamed: 0 in the file: pandas export index, no business meaning'),
+  source_row_num STRING OPTIONS (description = 'Unnamed: 0 in the file: no business meaning'),
   id STRING, loan_amnt STRING, funded_amnt STRING, funded_amnt_inv STRING, term STRING,
   int_rate STRING, installment STRING, grade STRING, sub_grade STRING, emp_title STRING,
   emp_length STRING, home_ownership STRING, annual_inc STRING, verification_status STRING,
