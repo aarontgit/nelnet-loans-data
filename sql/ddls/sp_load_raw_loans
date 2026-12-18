@@ -8,16 +8,14 @@ BEGIN
 
   ASSERT report_date IS NOT NULL AS 'File name must look like loan_report_YYYYMMDD.csv';
 
-  -- 1) Build the landing schema from the raw table's own columns (raw DDL = single source of truth).
-  --    Lineage columns start with "_" and are added by the pipeline, so they are excluded.
+  -- Build the landing schema from the raw table's own columns
   SET column_list = (
     SELECT STRING_AGG(FORMAT('`%s` STRING', column_name), ', ' ORDER BY ordinal_position)
     FROM `gcp-cert-practice5568.loans_raw.INFORMATION_SCHEMA.COLUMNS`
     WHERE table_name = 'loan_report' AND NOT STARTS_WITH(column_name, '_')
   );
 
-  -- 2) Load the CSV as-is into a fresh landing table. Explicit schema = header names are ignored,
-  --    columns map by position, nothing is type-guessed.
+  -- 2) Load the CSV into a fresh landing table.
   EXECUTE IMMEDIATE FORMAT("""
     LOAD DATA OVERWRITE `gcp-cert-practice5568.loans_raw.loan_report_landing` (%s)
     FROM FILES (
@@ -27,7 +25,7 @@ BEGIN
       allow_quoted_newlines = TRUE
     )""", column_list, bucket, source_file);
 
-  -- 3) Gate checks before touching raw
+  -- Checks before loading raw
   SET landing_rows = (SELECT COUNT(*) FROM `gcp-cert-practice5568.loans_raw.loan_report_landing`);
   ASSERT landing_rows > 0 AS 'File loaded zero rows';
   ASSERT (SELECT COUNT(DISTINCT report_month) FROM `gcp-cert-practice5568.loans_raw.loan_report_landing`) = 1
@@ -35,7 +33,7 @@ BEGIN
   ASSERT (SELECT ANY_VALUE(report_month) FROM `gcp-cert-practice5568.loans_raw.loan_report_landing`) = CAST(report_date AS STRING)
     AS 'report_month inside the file does not match the date in the file name';
 
-  -- 4) Replace this file's partition atomically
+  -- Replace this file's data if exists
   BEGIN TRANSACTION;
     DELETE FROM `gcp-cert-practice5568.loans_raw.loan_report` WHERE _report_date = report_date;
     INSERT INTO `gcp-cert-practice5568.loans_raw.loan_report`
@@ -43,7 +41,7 @@ BEGIN
     FROM `gcp-cert-practice5568.loans_raw.loan_report_landing`;
   COMMIT TRANSACTION;
 
-  -- 5) Source-to-target count check
+  -- Source-to-target count check
   SET loaded_rows = (SELECT COUNT(*) FROM `gcp-cert-practice5568.loans_raw.loan_report` WHERE _report_date = report_date);
   ASSERT loaded_rows = landing_rows AS 'Row count in raw does not match the file';
 
