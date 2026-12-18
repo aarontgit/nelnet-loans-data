@@ -1,13 +1,11 @@
 SET @@location = 'us-central1';
 
--- Quarantine: rows that pass every structural check but contradict a firm business rule.
--- They are NOT applied to history (the loan keeps its previous version) and are held here with
--- the reason, until the source confirms or corrects them (then the file is re-delivered and re-run).
---
+-- Quarantine: rows that pass structural checks but contradict a business rule.
+-- They are NOT applied to history (the loan keeps its previous version) and are held until the source confirms or corrects them (then the file is re-delivered and re-run).
 -- Policy:
 --   rejected_rows    -> structurally unusable (bad key, duplicate, value doesn't fit its type)
---   quarantined_rows -> structurally valid, but provably contradictory (held back)
---   dq_findings      -> valid but unusual (published, flagged)
+--   quarantined_rows -> structurally valid but contradicts business rules
+--   dq_findings      -> valid but unusual
 CREATE TABLE IF NOT EXISTS `gcp-cert-practice5568.loans_audit.quarantined_rows` (
   report_date           DATE      NOT NULL OPTIONS (description = 'Report date of the file the row came from'),
   source_file           STRING    NOT NULL,
